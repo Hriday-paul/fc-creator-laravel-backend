@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Mail\EmailVerification;
-use App\Models\PasswordReset;
+use App\Models\password_reset_tokens as PasswordReset;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth as FacadesAuth;
@@ -151,6 +151,15 @@ class Auth extends Controller
                 'data' => null,
                 'message' => 'User not found',
             ], 404);
+        }
+
+        //check if user is already verified
+        if ($user->email_verified_at !== null) {
+            return response()->json([
+                'status' => false,
+                'data' => null,
+                'message' => 'User already verified',
+            ], 400);
         }
 
         //request otp for email verification

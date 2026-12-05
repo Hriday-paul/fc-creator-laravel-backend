@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\EmailVerification;
 use App\Mail\ForgotOtp;
 use App\Models\Otp;
-use App\Models\PasswordReset;
+use App\Models\password_reset_tokens as PasswordReset;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
