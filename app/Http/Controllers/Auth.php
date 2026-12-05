@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Mail\EmailVerification;
+use App\Models\PasswordReset;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth as FacadesAuth;
@@ -13,16 +14,10 @@ use Illuminate\Support\Facades\Validator;
 
 class Auth extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public OtpController $otpController;
+    public function __construct()
     {
-        return response()->json([
-            'status' => true,
-            'data' => null,
-            'message' => 'Auth controller index',
-        ], 200);
+        $this->otpController = new OtpController();
     }
 
     /**
@@ -79,10 +74,8 @@ class Auth extends Controller
             $user->save();
         }
 
-        // generate otp
-        $otp = rand(100000, 999999);
-
-        Mail::to($user->email)->queue(new EmailVerification($otp, $user->name));
+        //request otp for email verification
+        $this->otpController->ReqVerifyOtp($user->email, $user->name);
 
         return response()->json([
             'status' => true,
@@ -134,35 +127,135 @@ class Auth extends Controller
         ], 200);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        //
+    //resend otp for email verification
+    public function resendOtp(Request $request){
+        //validate request
+        $validated = Validator::make($request->all(), [
+            'email' => 'required|string|email|max:255',
+        ]);
+
+        if ($validated->fails()) {
+            $firstError = collect($validated->errors()->all())->first();
+
+            return response()->json([
+                'message' => $firstError,
+                'errors' => $validated->errors(),
+            ], 422);
+        }
+
+        $user = User::where('email', $request->email)->first();
+
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'data' => null,
+                'message' => 'User not found',
+            ], 404);
+        }
+
+        //request otp for email verification
+        $this->otpController->ReqVerifyOtp($user->email, $user->name);
+
+        return response()->json([
+            'status' => true,
+            'data' => null,
+            'message' => 'Otp sent successfully',
+        ], 200);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(string $id)
-    {
-        //
+    public function forgotPassword(){
+        //validate request
+        $validated = Validator::make(request()->all(), [
+            'email' => 'required|string|email|max:255',
+        ]);
+
+        if ($validated->fails()) {
+            $firstError = collect($validated->errors()->all())->first();
+
+            return response()->json([
+                'message' => $firstError,
+                'errors' => $validated->errors(),
+            ], 422);
+        }
+
+        $user = User::where('email', request()->email)->first();
+
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'data' => null,
+                'message' => 'User not found',
+            ], 404);
+        }
+
+        //request otp for password reset
+        $this->otpController->ReqResetOtp($user->email, $user->name);
+
+        return response()->json([
+            'status' => true,
+            'data' => null,
+            'message' => 'Otp sent successfully',
+        ], 200);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, string $id)
-    {
-        //
-    }
+    //reset password
+    public function resetPassword(Request $request){
+        //validate request
+        $validated = Validator::make($request->all(), [
+            'email' => 'required|string|email|max:255',
+            'token' => 'required|string',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
-    {
-        //
+        if ($validated->fails()) {
+            $firstError = collect($validated->errors()->all())->first();
+
+            return response()->json([
+                'message' => $firstError,
+                'errors' => $validated->errors(),
+            ], 422);
+        }
+
+        $resetRecord = PasswordReset::where('email', $request->email)->orderBy('created_at', 'desc')->first();
+
+        if (!$resetRecord) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Permission denied',
+            ], 404);
+        }
+
+        if (!Hash::check($request->token, $resetRecord->token)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid token',
+            ], 400);
+        }
+
+        if (now()->greaterThan($resetRecord->expires_at)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Your Session has been expired.',
+            ], 400);
+        }
+
+        $user = User::where('email', $request->email)->first();
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'User not found',
+            ], 404);
+        }
+
+        $user->password = Hash::make($request->password);
+        $user->save();
+
+        //dlete the reset record after successful password reset
+        $resetRecord->delete();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Password reset successfully',
+        ], 200);
     }
 }
